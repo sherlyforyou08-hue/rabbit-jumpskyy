@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bunny Sky Adventure</title>
+    <!-- Memuat Tailwind CSS untuk styling modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Konfigurasi Font dan Warna Dasar */
+        @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&display=swap');
+        
+        body {
+            font-family: 'Chakra Petch', sans-serif;
+            background-color: #f0f9ff; /* Warna latar belakang umum */
+        }
+        
+        .game-title {
+            font-size: 3rem;
+            /* Efek font keren/cerah - Oranye neon dan Ungu */
+            text-shadow: 4px 4px 0 #f97316, 6px 6px 0 #8b5cf6; 
+            color: #ffffff;
+            line-height: 1;
+        }
+
+        #gameCanvas {
+            /* Langit biru sesuai permintaan */
+            background-color: #87CEEB; 
+            border: 6px solid #1f2937;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+            display: block;
+            margin: 0 auto;
+            touch-action: none; /* Mencegah sentuhan mengganggu scroll halaman */
+        }
+
+        /* Styling untuk tombol kontrol sentuh */
+        .touch-control-btn {
+            @apply p-4 mx-2 text-white font-bold rounded-full shadow-xl transition duration-200 active:scale-90;
+            width: 80px;
+            height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+        }
+
+        /* Styling untuk panel nyawa */
+        .heart {
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center justify-center min-h-screen">
+
+    <!-- Kontainer Utama Aplikasi -->
+    <div id="app" class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-4 md:p-8">
+        
+        <!-- Area Menu Awal (Ditampilkan saat isPlaying false) -->
+        <div id="menuScreen" class="flex flex-col items-center justify-center min-h-full space-y-8 p-10">
+            <h1 class="game-title text-center">BUNNY SKY ADVENTURE</h1>
+            
+            <!-- Identitas Siswa -->
+            <div class="text-center text-lg font-mono text-gray-700 p-3 bg-indigo-100 rounded-lg shadow-inner">
+                Indira Sherly / XI-C / 18
+            </div>
+
+            <!-- Form Input Nama -->
+            <div class="w-full max-w-sm space-y-4">
+                <input type="text" id="playerNameInput" placeholder="Masukkan Nama Anda" 
+                       class="w-full p-4 border-4 border-purple-500 rounded-xl focus:ring-purple-500 focus:border-purple-500 text-center font-semibold text-lg"
+                       value="Indira Bunny">
+                
+                <button id="startGameBtn" 
+                        class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-4 rounded-xl shadow-2xl transform hover:scale-105 transition duration-150 active:scale-95 text-xl">
+                    Mulai Game
+                </button>
+                
+                <button id="exitBtn" 
+                        class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-4 px-4 rounded-xl shadow-xl transform hover:scale-105 transition duration-150 active:scale-95 text-xl">
+                    Keluar (Simulasi)
+                </button>
+            </div>
+        </div>
+
+        <!-- Area Game (Ditampilkan saat isPlaying true) -->
+        <div id="gameScreen" class="hidden flex flex-col items-center space-y-4">
+            
+            <!-- Panel Info (Nyawa & Level) -->
+            <div class="flex justify-between w-full max-w-full px-4 bg-gray-50 p-3 rounded-lg shadow">
+                <div class="text-xl font-bold text-gray-700">
+                    Pemain: <span id="displayName" class="text-indigo-600"></span>
+                </div>
+                <div class="text-xl font-bold text-gray-700">
+                    Level: <span id="displayLevel" class="text-green-600">1</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-xl font-bold text-gray-700">Nyawa:</span>
+                    <span id="lifeDisplay" class="flex space-x-1"></span>
+                </div>
+            </div>
+
+            <!-- Canvas Game -->
+            <canvas id="gameCanvas" width="800" height="400"></canvas>
+            
+            <!-- Kontrol (Hanya untuk Tampilan Mobile/Sentuh) -->
+            <div id="mobileControls" class="flex md:hidden justify-center w-full p-2 space-x-8">
+                <button id="moveLeftBtn" class="touch-control-btn bg-blue-500 active:bg-blue-700">◀︎</button>
+                <button id="jumpBtn" class="touch-control-btn bg-yellow-500 active:bg-yellow-700">JUMP</button>
+                <button id="moveRightBtn" class="touch-control-btn bg-blue-500 active:bg-blue-700">▶︎</button>
+            </div>
+            
+            <p class="text-sm text-gray-500 hidden md:block">Gunakan Tombol Panah (←, →) untuk bergerak, dan (↑) atau Spasi untuk melompat.</p>
+
+        </div>
+    </div>
+
+    <!-- Script Game Logic -->
+    <script>
+        // --- KONSTANTA & SETUP GLOBAL ---
+        const CANVAS = document.getElementById('gameCanvas');
+        const CTX = CANVAS.getContext('2d');
+        const GRAVITY = 0.8;
+        
+        // JUMP_VELOCITY disesuaikan menjadi -16.0 (sebelumnya -17.5).
+        // Ini menghasilkan tinggi lompatan sekitar 163px, yang berada dalam rentang yang diminta (157px - 180px)
+        const JUMP_VELOCITY = -16.0; 
+        const MOVE_SPEED = 5;
+        const GROUND_Y = CANVAS.height - 30; 
+        const MAX_JUMP_TIME = 6; // Dikurangi untuk membatasi efek variable jump lebih ketat
+        const AIR_DRAG = 0.95; 
+        
+        let game;
+        let lastTimestamp = 0;
+        let isPaused = false;
+        
+        const KEY_STATE = {
+            ArrowLeft: false,
+            ArrowRight: false,
+            ArrowUp: false,
+            Space: false
+        };
+        let jumpKeyHeldTime = 0; 
+
+        // --- ASSET SOUND MANAGER (Menggunakan Web Audio API untuk efek suara) ---
+        class SoundManager {
+            constructor() {
+                // Pastikan context dibuat saat pertama kali interaksi pengguna untuk kompatibilitas browser
+                this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+
+            // Fungsi dasar untuk membuat suara
+            playSound(freq = 440, duration = 0.1, type = 'sine', gain = 0.5) {
+                // Lanjutkan audio context jika di-suspend (khususnya setelah interaksi pertama)
+                if (this.audioContext.state === 'suspended') {
+                    this.audioContext.resume();
+                }
+
+                const oscillator = this.audioContext.createOscillator();
+                const gainNode = this.audioContext.createGain();
+
+                oscillator.type = type;
+                oscillator.frequency.setValueAtTime(freq, this.audioContext.currentTime);
+
+                gainNode.gain.setValueAtTime(gain, this.audioContext.currentTime);
+                // Turunkan volume secara eksponensial (fade out)
+                gainNode.gain.exponentialRampToValueAtTime(0.001, this.audioContext.currentTime + duration);
+
+                oscillator.connect(gainNode);
+                gainNode.connect(this.audioContext.destination);
+
+                oscillator.start();
+                oscillator.stop(this.audioContext.currentTime + duration);
+            }
+
+            playJump() {
+                this.playSound(600, 0.1, 'square', 0.6);
+            }
+
+            playDamage() {
+                this.playSound(100, 0.5, 'sawtooth', 0.8);
+            }
+
+            playLevelUp() {
+                this.playSound(880, 0.2, 'triangle');
+                this.playSound(1000, 0.2, 'triangle', 0.5);
+            }
+        }
+
+        const audio = new SoundManager();
+
+        // --- KELAS ENTITAS GAME ---
+
+        class Vector2 {
+            constructor(x = 0, y = 0) {
+                this.x = x;
+                this.y = y;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color, size = 5) {
+                this.position = new Vector2(x, y);
+                this.velocity = new Vector2((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5 - 2);
+                this.life = 60;
+                this.color = color;
+                this.size = size;
+                this.gravity = 0.1;
+            }
+
+            update() {
+                this.position.x += this.velocity.x;
+                this.position.y += this.velocity.y;
+                this.velocity.y += this.gravity; 
+                this.life--;
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                // Ukuran partikel berkurang seiring waktu (life)
+                ctx.arc(this.position.x, this.position.y, this.life / 20 * this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        class Player {
+            constructor(name) {
+                this.name = name;
+                this.width = 40;
+                this.height = 60;
+                this.velocity = new Vector2(0, 0);
+                this.maxLives = 3;
+                this.lives = this.maxLives;
+                this.isGrounded = true;
+                this.isMoving = false;
+                this.isFacingRight = true;
+                this.respawnTimer = 0; // Waktu invincibility setelah damage
+                this.respawnDuration = 120; // 2 detik (60 FPS * 2)
+                this.isJumping = false; 
+
+                // Posisi awal/respawn
+                this.initialPos = new Vector2(50, GROUND_Y - this.height);
+                this.position = new Vector2(this.initialPos.x, this.initialPos.y);
+                this.checkpoint = new Vector2(this.initialPos.x, GROUND_Y);
+                this.frame = 0; // Untuk animasi
+            }
+
+            startJump() {
+                if (this.isGrounded) {
+                    this.velocity.y = JUMP_VELOCITY;
+                    this.isGrounded = false;
+                    this.isJumping = true;
+                    audio.playJump();
+                    return true;
+                }
+                return false;
+            }
+            
+            // Logika untuk variable jump (tahan tombol = lompatan lebih tinggi, namun sangat dibatasi)
+            continueJump() {
+                // Selama tombol ditahan (di bawah MAX_JUMP_TIME) dan masih bergerak ke atas
+                if (this.isJumping && this.velocity.y < 0 && jumpKeyHeldTime < MAX_JUMP_TIME) {
+                    this.velocity.y += JUMP_VELOCITY * 0.1; // Sedikit dorongan ke atas
+                    jumpKeyHeldTime++;
+                } else {
+                    this.isJumping = false;
+                }
+            }
+
+            move(direction) {
+                this.isMoving = direction !== 0;
+                if (direction !== 0) {
+                    this.velocity.x = direction * MOVE_SPEED;
+                    this.isFacingRight = direction > 0;
+                } else {
+                    // Terapkan perlambatan/drag saat tidak ada input horizontal
+                    this.velocity.x *= AIR_DRAG; 
+                    if (Math.abs(this.velocity.x) < 0.1) {
+                         this.velocity.x = 0;
+                    }
+                }
+            }
+
+            update(scrollX) {
+                // Apply Gravity
+                this.velocity.y += GRAVITY;
+
+                // Update position
+                this.position.x += this.velocity.x;
+                this.position.y += this.velocity.y;
+                
+                // Animasi frame
+                if (this.isMoving) {
+                    this.frame = (this.frame + 0.1) % 2;
+                } else {
+                    this.frame = 0;
+                }
+
+                // Check boundary (left side)
+                if (this.position.x < 0) {
+                    this.position.x = 0;
+                }
+                
+                // JIKA player mencapai tanah virtual (default)
+                if (this.position.y + this.height >= GROUND_Y) {
+                    this.position.y = GROUND_Y - this.height;
+                    if (!this.isGrounded) {
+                        this.isGrounded = true;
+                        this.velocity.y = 0;
+                        this.isJumping = false;
+                        this.checkpoint.x = this.position.x + scrollX; 
+                        this.checkpoint.y = GROUND_Y; // Checkpoint di tanah virtual
+                    }
+                } else {
+                    this.isGrounded = false;
+                }
+
+                // Update respawn timer
+                if (this.respawnTimer > 0) {
+                    this.respawnTimer--;
+                }
+            }
+            
+            // Menggambar Kelinci Cartoony
+            draw(ctx) {
+                ctx.save();
+                
+                // Efek kedip saat invulnerable
+                if (this.respawnTimer > 0 && Math.floor(this.respawnTimer / 10) % 2 === 0) {
+                    ctx.globalAlpha = 0.4;
+                }
+
+                const x = this.position.x;
+                const y = this.position.y;
+                const w = this.width;
+                const h = this.height;
+
+                // Mirroring jika menghadap kiri
+                if (!this.isFacingRight) {
+                    ctx.translate(x + w, y);
+                    ctx.scale(-1, 1);
+                    ctx.translate(-x, -y);
+                }
+
+                // Warna Kelinci (Putih)
+                ctx.fillStyle = '#FFFFFF';
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                
+                // 1. Badan (lebih bulat)
+                ctx.beginPath();
+                ctx.ellipse(x + w / 2, y + h * 0.7, w * 0.5, h * 0.35, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 2. Kepala
+                ctx.beginPath();
+                ctx.arc(x + w / 2, y + h * 0.3, w * 0.4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                
+                // 3. Telinga (Panjang dan Cartoony)
+                const earBaseX = x + w * 0.3;
+                const earBaseY = y + h * 0.15;
+                const earHeight = h * 0.4;
+                const earWidth = w * 0.15;
+                const earTilt = Math.sin(this.frame * Math.PI) * 0.1; // Animasi telinga
+
+                // Telinga Kiri
+                ctx.beginPath();
+                ctx.ellipse(earBaseX, earBaseY, earWidth, earHeight, -Math.PI / 6 + earTilt, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#FFC0CB  // Pink
+                ctx.ellipse(earBaseX, earBaseY, earWidth * 0.6, earHeight * 0.7, -Math.PI / 6 + earTilt, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Telinga Kanan
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.ellipse(x + w - earBaseX + x, earBaseY, earWidth, earHeight, Math.PI / 6 - earTilt, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#FFC0CB'; // Pink
+                ctx.ellipse(x + w - earBaseX + x, earBaseY, earWidth * 0.6, earHeight * 0.7, Math.PI / 6 - earTilt, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 4. Mata & Mulut
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(x + w * 0.35, y + h * 0.3, 3, 0, Math.PI * 2);
+                ctx.arc(x + w * 0.65, y + h * 0.3, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#FFC0CB';
+                ctx.beginPath();
+                ctx.arc(x + w / 2, y + h * 0.4, 4, 0, Math.PI * 2); // Hidung pink
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            takeDamage() {
+                if (this.respawnTimer === 0) {
+                    this.lives--;
+                    audio.playDamage();
+                    this.respawnTimer = this.respawnDuration;
+                    return true;
+                }
+                return false;
+            }
+
+            respawn(scrollX) {
+                // Respawn ke posisi checkpoint, menghitung offset scroll
+                this.position.x = this.checkpoint.x - scrollX;
+                this.position.y = this.checkpoint.y - this.height;
+                this.velocity.x = 0;
+                this.velocity.y = 0;
+                this.isGrounded = true;
+                this.isJumping = false;
+            }
+        }
+
+        class Pipe {
+            constructor(x, height) {
+                this.width = 60;
+                // Pipa tinggi 150px (tinggi maks)
+                this.height = height; 
+                this.y = GROUND_Y - height; 
+                this.x = x;
+                this.color = '#34D399'; // Hijau
+                this.outline = '#000000';
+            }
+
+            draw(ctx) {
+                // 1. Gambar Batang Pipa (Warna Hijau)
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                // 2. Gambar Outline Hitam Tebal (4px)
+                ctx.strokeStyle = this.outline;
+                ctx.lineWidth = 4;
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+                
+                // 3. Gambar Tutup Pipa (Memberi efek 3D)
+                const capHeight = 15;
+                ctx.fillStyle = '#10B981'; // Hijau lebih gelap
+                ctx.fillRect(this.x - 5, this.y - capHeight, this.width + 10, capHeight);
+                
+                // 4. Outline Tutup Pipa
+                ctx.strokeRect(this.x - 5, this.y - capHeight, this.width + 10, capHeight);
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x, this.y - capHeight);
+                ctx.moveTo(this.x + this.width, this.y);
+                ctx.lineTo(this.x + this.width, this.y - capHeight);
+                ctx.stroke();
+            }
+        }
+        
+        class Bird {
+            constructor(x, y, speed) {
+                this.width = 40;
+                this.height = 30;
+                this.x = x;
+                this.y = y;
+                this.initialY = y;
+                this.speed = speed;
+                this.time = 0;
+            }
+
+            update(deltaTime) {
+                this.x -= this.speed * deltaTime;
+                // Animasi terbang (menggunakan fungsi sinus untuk gerakan vertikal dan kepakan)
+                this.time += 0.1 * deltaTime;
+                this.y = this.initialY + Math.sin(this.time) * 15; // Naik turun
+            }
+
+            draw(ctx) {
+                // Menggambar Burung Cartoony dengan animasi sayap mengepak
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Body (Sian)
+                ctx.fillStyle = '#22D3EE';
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(this.width/2, this.height/2, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Paruh (Oranye)
+                ctx.fillStyle = '#FBBF24';
+                ctx.beginPath();
+                ctx.moveTo(this.width/2 + 15, this.height/2);
+                ctx.lineTo(this.width/2 + 25, this.height/2 - 5);
+                ctx.lineTo(this.width/2 + 25, this.height/2 + 5);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                
+                // Sayap (Gerakan mengepak)
+                ctx.fillStyle = '#06B6D4'; // Biru Tua
+                // Sudut kepakan sayap lebih besar
+                const flapAngle = Math.sin(this.time * 5) * 0.5; 
+                
+                // Sayap Atas
+                ctx.beginPath();
+                ctx.moveTo(15, 15);
+                ctx.lineTo(15 - 20 * Math.cos(flapAngle), 15 - 20 * Math.sin(flapAngle) - 10);
+                ctx.lineTo(15, 15 - 10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                
+                // Sayap Bawah
+                ctx.beginPath();
+                ctx.moveTo(15, 15);
+                ctx.lineTo(15 - 20 * Math.cos(-flapAngle), 15 + 20 * Math.sin(-flapAngle) + 10);
+                ctx.lineTo(15, 15 + 10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                
+                // Mata
+                ctx.fillStyle = '#000000';
+                ctx.beginPath();
+                ctx.arc(25, 10, 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class Background {
+            constructor(canvasWidth, canvasHeight) {
+                this.canvasWidth = canvasWidth;
+                this.canvasHeight = canvasHeight;
+                this.groundColor = '#65A30D'; // Hijau untuk tanah
+                // Generate posisi awan awal
+                this.clouds = [];
+                for (let i = 0; i < 15; i++) {
+                    this.clouds.push({
+                        x: Math.random() * canvasWidth * 2,
+                        y: Math.random() * (canvasHeight * 0.6),
+                        size: 30 + Math.random() * 40,
+                        speed: Math.random() * 0.5 + 0.1 // Kecepatan awan
+                    });
+                }
+            }
+            
+            // Menggambar awan (Bentuk sederhana)
+            drawCloud(ctx, x, y, size) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+                ctx.shadowBlur = 5;
+                
+                // Gambarkan beberapa lingkaran untuk membentuk awan
+                ctx.beginPath();
+                ctx.arc(x, y, size * 0.6, 0, Math.PI * 2);
+                ctx.arc(x + size * 0.4, y - size * 0.2, size * 0.7, 0, Math.PI * 2);
+                ctx.arc(x - size * 0.5, y - size * 0.1, size * 0.5, 0, Math.PI * 2);
+                ctx.arc(x + size * 0.1, y + size * 0.3, size * 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.shadowBlur = 0; // Reset shadow
+            }
+
+            draw(ctx, scrollSpeed) {
+                // 1. Awan Putih
+                for (const cloud of this.clouds) {
+                    // Update posisi awan (scroll)
+                    cloud.x -= cloud.speed * scrollSpeed;
+                    if (cloud.x < -cloud.size * 2) {
+                        cloud.x = this.canvasWidth + Math.random() * 400;
+                        cloud.y = Math.random() * (this.canvasHeight * 0.6);
+                    }
+                    this.drawCloud(ctx, cloud.x, cloud.y, cloud.size);
+                }
+
+                // 2. Tanah (Ground)
+                ctx.fillStyle = this.groundColor;
+                ctx.fillRect(0, GROUND_Y, this.canvasWidth, this.canvasHeight - GROUND_Y);
+            }
+        }
+        
+        // --- KELAS UTAMA GAME MANAGER ---
+
+        class Game {
+            constructor(playerName) {
+                this.player = new Player(playerName);
+                this.background = new Background(CANVAS.width, CANVAS.height);
+                this.obstacles = [];
+                this.birds = [];
+                this.particles = [];
+                this.scrollX = 0;
+                this.currentLevel = 1;
+                this.levelLength = 5000; // Panjang total level dalam jarak scroll
+                this.isGameOver = false;
+                this.isLevelComplete = false;
+                this.finishLineX = 0;
+                this.scrollSpeed = 1;
+
+                this.resetGame();
+            }
+
+            resetGame() {
+                this.obstacles = [];
+                this.birds = [];
+                this.particles = [];
+                this.scrollX = 0;
+                this.isGameOver = false;
+                this.isLevelComplete = false;
+                
+                // Reset posisi player
+                this.player.position.x = this.player.initialPos.x;
+                this.player.position.y = this.player.initialPos.y;
+                this.player.checkpoint.x = this.player.initialPos.x;
+                this.player.lives = this.player.maxLives;
+
+                this.generateLevel();
+            }
+
+            // Fungsi generator rintangan
+            generateLevel() {
+                this.obstacles = [];
+                this.birds = [];
+                
+                // Menentukan parameter level berdasarkan level saat ini
+                // Level 2: Pipa lebih padat dan Burung lebih cepat
+                const minGap = this.currentLevel === 1 ? 250 : 160; 
+                const maxGap = this.currentLevel === 1 ? 400 : 250;
+                const birdSpeed = this.currentLevel === 1 ? 2 : 5; 
+                const birdSpawnChance = this.currentLevel === 1 ? 0.3 : 0.6;
+                this.finishLineX = this.levelLength * this.currentLevel;
+
+                let currentX = CANVAS.width + 100;
+                const levelEnd = this.finishLineX; 
+
+                while (currentX < levelEnd - 200) {
+                    // Pipa pendek (80px) atau tinggi (150px)
+                    const pipeHeight = Math.random() < 0.5 ? 80 : 150; 
+                    
+                    // Tambahkan Pipa
+                    this.obstacles.push(new Pipe(currentX, pipeHeight));
+
+                    // Tambahkan Burung (berpeluang muncul)
+                    if (Math.random() < birdSpawnChance) {
+                        // Posisi burung di atas rintangan atau di udara
+                        const birdY = GROUND_Y - pipeHeight - 60 - (Math.random() * 50);
+                        this.birds.push(new Bird(currentX + Math.random() * 50 + 100, birdY, birdSpeed));
+                    }
+
+                    // Jarak antar rintangan
+                    currentX += minGap + Math.random() * (maxGap - minGap);
+                }
+
+                // Tambahkan Garis Finish
+                this.obstacles.push({
+                    x: this.finishLineX,
+                    width: 10,
+                    height: CANVAS.height,
+                    y: 0,
+                    isFinish: true,
+                    draw: (ctx) => {
+                         // Menggambar tiang bendera finish
+                        ctx.fillStyle = 'rgba(255, 165, 0, 0.8)'; // Tiang Orange
+                        ctx.fillRect(this.finishLineX - this.scrollX, 0, 10, CANVAS.height);
+                        ctx.fillStyle = 'white';
+                        ctx.strokeStyle = 'black';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(this.finishLineX - this.scrollX + 10, 50);
+                        ctx.lineTo(this.finishLineX - this.scrollX + 10, 50);
+                        ctx.lineTo(this.finishLineX - this.scrollX + 10, 50);
+                        ctx.lineTo(this.finishLineX - this.scrollX + 10, 50);
+                        ctx.rect(this.finishLineX - this.scrollX + 10, 50, 40, 30);
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.fillStyle = 'red';
+                        ctx.font = "bold 18px 'Chakra Petch'";
+                        ctx.fillText('FINISH', this.finishLineX - this.scrollX + 35, 72);
+                    }
+                });
+
+                document.getElementById('displayLevel').textContent = this.currentLevel;
+            }
+
+            handleCollision() {
+                let onPipe = false;
+
+                for (let i = 0; i < this.obstacles.length; i++) {
+                    const obs = this.obstacles[i];
+                    
+                    const obsX = obs.x - this.scrollX;
+                    const obsY = obs.y;
+
+                    // Hitbox Player
+                    const pX = this.player.position.x;
+                    const pY = this.player.position.y;
+                    const pW = this.player.width;
+                    const pH = this.player.height;
+
+                    const dx = (pX + pW / 2) - (obsX + obs.width / 2);
+                    const dy = (pY + pH / 2) - (obsY + obs.height / 2);
+                    const combinedHalfW = (pW / 2) + (obs.width / 2);
+                    const combinedHalfH = (pH / 2) + (obs.height / 2);
+
+                    if (Math.abs(dx) < combinedHalfW && Math.abs(dy) < combinedHalfH) {
+                        
+                        // Garis Finish?
+                        if (obs.isFinish) {
+                            this.isLevelComplete = true;
+                            audio.playLevelUp();
+                            this.spawnParticles(pX + pW / 2, pY + pH / 2, 50, '#FFD700'); 
+                            return; 
+                        }
+
+                        // Tentukan jenis collision:
+                        
+                        // a) Collision Vertikal (memijak) - AMAN / CHECKPOINT
+                        // Jika player jatuh ke bawah (velocity.y >= 0) DAN player berada di atas batas vertikal atas pipa
+                        if (this.player.velocity.y >= 0 && pY + pH <= obsY + 5) { // +5 untuk toleransi
+                            this.player.position.y = obsY - pH; 
+                            this.player.isGrounded = true;
+                            this.player.velocity.y = 0;
+                            this.player.isJumping = false; 
+                            
+                            // Checkpoint otomatis saat menginjak pipa
+                            this.player.checkpoint.x = this.player.position.x + this.scrollX;
+                            this.player.checkpoint.y = obsY; // Y checkpoint = Y atas pipa
+                            onPipe = true;
+                            break; 
+                        } 
+                        
+                        // b) Collision Horizontal/Bawah - DAMAGE
+                        else if (this.player.takeDamage()) {
+                            // Partikel merah/putih untuk damage
+                            this.spawnParticles(pX + pW / 2, pY + pH / 2, 30, '#FF0000'); 
+                            this.respawnPlayer();
+                            return; // Stop checking after damage
+                        }
+                    }
+                }
+
+                // Jika tidak ada collision pipa DAN tidak menyentuh tanah virtual, maka tidak grounded
+                if (!onPipe && this.player.position.y + this.player.height < GROUND_Y) {
+                    this.player.isGrounded = false;
+                    // Reset Y checkpoint ke tanah virtual jika sedang di udara
+                    this.player.checkpoint.y = GROUND_Y;
+                }
+            }
+
+            // Cek collision dengan Burung
+            handleBirdCollision() {
+                const pX = this.player.position.x;
+                const pY = this.player.position.y;
+                const pW = this.player.width;
+                const pH = this.player.height;
+                
+                for (let i = 0; i < this.birds.length; i++) {
+                    const bird = this.birds[i];
+                    
+                    // Posisi bird relatif terhadap layar
+                    const birdX = bird.x - this.scrollX;
+
+                    // Hitbox sederhana
+                    if (pX < birdX + bird.width && 
+                        pX + pW > birdX && 
+                        pY < bird.y + bird.height && 
+                        pY + pH > bird.y) 
+                    {
+                        if (this.player.takeDamage()) {
+                            this.spawnParticles(pX + pW / 2, pY + pH / 2, 30, '#FF0000'); 
+                            this.respawnPlayer();
+                            break; 
+                        }
+                    }
+                }
+            }
+
+            respawnPlayer() {
+                if (this.player.lives > 0) {
+                    this.player.respawn(this.scrollX);
+                    // Partikel kuning/emas untuk respawn
+                    this.spawnParticles(this.player.position.x + this.player.width / 2, this.player.position.y + this.player.height / 2, 40, '#FFD700');
+                } else {
+                    this.isGameOver = true;
+                }
+            }
+
+            spawnParticles(x, y, count, color) {
+                for (let i = 0; i < count; i++) {
+                    this.particles.push(new Particle(x, y, color));
+                }
+            }
+
+            update(deltaTime) {
+                if (this.isGameOver || this.isLevelComplete) return;
+
+                // 1. Update Input dan Player
+                let direction = 0;
+                if (KEY_STATE.ArrowRight) direction = 1;
+                if (KEY_STATE.ArrowLeft) direction = -1;
+                this.player.move(direction);
+                
+                // Cek status lompatan
+                if (KEY_STATE.ArrowUp || KEY_STATE.Space) {
+                    if (this.player.isGrounded) {
+                        this.player.startJump();
+                        jumpKeyHeldTime = 0; // Reset waktu tahan lompatan
+                        // Partikel saat lompat
+                        this.spawnParticles(this.player.position.x + this.player.width / 2, this.player.position.y + this.player.height, 10, '#FFFFFF');
+                    } else if (this.player.isJumping) {
+                        this.player.continueJump(); // Lanjutan lompatan tinggi (opsional, dibatasi)
+                    }
+                } else {
+                    this.player.isJumping = false; // Tombol dilepas, hentikan variable jump
+                }
+
+                this.player.update(this.scrollX);
+
+                // 2. Update Scroll
+                // Scroll terjadi ketika player melewati setengah layar
+                const scrollOffset = CANVAS.width / 2 - 100;
+                if (this.player.position.x > scrollOffset && direction > 0) {
+                    const scrollDelta = this.player.position.x - scrollOffset;
+                    this.scrollX += scrollDelta;
+                    this.player.position.x = scrollOffset; 
+                }
+                
+                // Jika player bergerak mundur
+                if (direction < 0 && this.scrollX > 0) {
+                     this.scrollX = Math.max(0, this.scrollX + this.player.velocity.x);
+                }
+                
+                // Batasi player X agar tidak terlalu jauh ke kiri saat scrollX = 0
+                if (this.scrollX === 0 && this.player.position.x < 50) {
+                    this.player.position.x = 50;
+                }
+
+                // 3. Update Burung
+                for (let bird of this.birds) {
+                    bird.update(deltaTime);
+                }
+                // Hapus burung yang sudah lewat
+                this.birds = this.birds.filter(b => b.x - this.scrollX > -b.width * 2);
+
+                // 4. Update Partikel
+                this.particles.forEach(p => p.update());
+                this.particles = this.particles.filter(p => p.life > 0);
+
+                // 5. Cek Collision
+                this.handleCollision();
+                this.handleBirdCollision();
+            }
+
+            draw() {
+                // Bersihkan Canvas
+                CTX.clearRect(0, 0, CANVAS.width, CANVAS.height);
+                
+                // Gambar Background (scroll speed 1 agar awan bergerak pelan)
+                this.background.draw(CTX, 1); 
+
+                // Gambar Rintangan (Pipa) dan Garis Finish
+                for (let obs of this.obstacles) {
+                    CTX.save();
+                    // Offset posisi rintangan dengan scroll
+                    obs.x -= this.scrollX;
+                    obs.draw(CTX);
+                    obs.x += this.scrollX; // Kembalikan posisi asli
+                    CTX.restore();
+                }
+
+                // Gambar Burung
+                for (let bird of this.birds) {
+                    CTX.save();
+                    bird.x -= this.scrollX;
+                    bird.draw(CTX);
+                    bird.x += this.scrollX;
+                    CTX.restore();
+                }
+
+                // Gambar Player
+                this.player.draw(CTX);
+
+                // Gambar Partikel (agar terlihat di atas semua)
+                this.particles.forEach(p => p.draw(CTX));
+                
+                // Tampilkan Game Over/Level Complete
+                if (this.isGameOver) {
+                    this.drawMessage("GAME OVER", "Merah");
+                    this.drawMessage("Tekan ENTER/SPASI untuk Mulai Ulang", "Putih", 60);
+                } else if (this.isLevelComplete) {
+                    if (this.currentLevel === 2) {
+                        this.drawMessage("SELAMAT! ANDA MENANG!", "Emas");
+                        this.drawMessage("Indira Sherly / XI-C / 18", "#E5E7EB", 60);
+                    } else {
+                        this.drawMessage("LEVEL 1 SELESAI!", "Kuning");
+                        this.drawMessage("Tekan ENTER/SPASI untuk Level 2", "Putih", 60);
+                    }
+                }
+            }
+            
+            drawMessage(text, color, offsetY = 0) {
+                CTX.save();
+                CTX.font = "bold 48px 'Chakra Petch'";
+                CTX.textAlign = 'center';
+                CTX.strokeStyle = '#000000';
+                CTX.lineWidth = 6;
+                
+                CTX.strokeText(text, CANVAS.width / 2, CANVAS.height / 2 + offsetY);
+                
+                CTX.fillStyle = color;
+                CTX.fillText(text, CANVAS.width / 2, CANVAS.height / 2 + offsetY);
+                CTX.restore();
+            }
+
+            nextLevel() {
+                this.currentLevel++;
+                this.levelLength += 5000;
+                this.resetGame();
+            }
+        }
+
+        // --- FUNGSI UTAMA GAME LOOP ---
+        function gameLoop(timestamp) {
+            if (!game || isPaused) {
+                lastTimestamp = timestamp;
+                requestAnimationFrame(gameLoop);
+                return;
+            }
+
+            const deltaTime = (timestamp - lastTimestamp) / 1000 * 60; // Normalisasi ke 60 FPS
+            lastTimestamp = timestamp;
+
+            if (!game.isGameOver && !game.isLevelComplete) {
+                game.update(deltaTime);
+            } else if (game.isLevelComplete && game.currentLevel < 2) {
+                // Pindah otomatis ke Level 2 (tanpa tombol)
+                 game.nextLevel();
+            }
+
+
+            game.draw();
+            
+            updateUI(); 
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- MANAJEMEN UI & EVENT LISTENER ---
+
+        function startGame() {
+            const playerName = document.getElementById('playerNameInput').value.trim() || "Bunny Player";
+            
+            if (!game) {
+                game = new Game(playerName);
+            } else {
+                game.player.name = playerName;
+                game.resetGame(); 
+            }
+
+            document.getElementById('menuScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            
+            updateUI();
+            
+            // Pastikan tidak ada tombol lompat yang tersisa dari menu
+            KEY_STATE.ArrowUp = false;
+            KEY_STATE.Space = false;
+            
+            if (!lastTimestamp) {
+                 requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function updateUI() {
+            if (!game) return;
+
+            // Update Nama & Level
+            document.getElementById('displayName').textContent = game.player.name;
+            document.getElementById('displayLevel').textContent = game.currentLevel;
+
+            // Update Nyawa
+            const lifeDisplay = document.getElementById('lifeDisplay');
+            lifeDisplay.innerHTML = '';
+            for (let i = 0; i < game.player.maxLives; i++) {
+                const heart = document.createElement('span');
+                heart.classList.add('heart');
+                if (i < game.player.lives) {
+                    heart.textContent = '❤️'; // Hati penuh
+                } else {
+                    heart.textContent = '🤍'; // Hati kosong
+                }
+                lifeDisplay.appendChild(heart);
+            }
+        }
+
+        function handleMenuEvents() {
+            document.getElementById('startGameBtn').addEventListener('click', () => {
+                startGame();
+            });
+
+            document.getElementById('exitBtn').addEventListener('click', () => {
+                // Simulasi keluar dengan menampilkan pesan
+                const appContainer = document.getElementById('app');
+                appContainer.innerHTML = `
+                    <div class="text-center p-10 bg-gray-50 rounded-xl shadow-inner">
+                        <h2 class="text-3xl font-bold text-gray-800">👋 Terima kasih telah bermain, ${document.getElementById('playerNameInput').value.trim() || "Bunny Player"}!</h2>
+                        <p class="text-xl text-gray-600 mt-4">Simulasi selesai.</p>
+                        <p class="text-sm mt-8 text-gray-400">Indira Sherly / XI-C / 18</p>
+                    </div>
+                `;
+                isPaused = true;
+            });
+        }
+        
+        function handleKeyEvents() {
+            document.addEventListener('keydown', (e) => {
+                if (game && (game.isGameOver || game.isLevelComplete && game.currentLevel === 2)) {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (game.isGameOver) {
+                            // Reset game saat game over
+                            game.resetGame();
+                        } else if (game.isLevelComplete && game.currentLevel === 2) {
+                            // Kembali ke menu setelah game tamat
+                            document.getElementById('menuScreen').classList.remove('hidden');
+                            document.getElementById('gameScreen').classList.add('hidden');
+                        }
+                    }
+                }
+                
+                switch (e.key) {
+                    case 'ArrowRight':
+                        KEY_STATE.ArrowRight = true;
+                        break;
+                    case 'ArrowLeft':
+                        KEY_STATE.ArrowLeft = true;
+                        break;
+                    case 'ArrowUp':
+                        KEY_STATE.ArrowUp = true;
+                        break;
+                    case ' ':
+                        KEY_STATE.Space = true;
+                        break;
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                switch (e.key) {
+                    case 'ArrowRight':
+                        KEY_STATE.ArrowRight = false;
+                        break;
+                    case 'ArrowLeft':
+                        KEY_STATE.ArrowLeft = false;
+                        break;
+                    case 'ArrowUp':
+                        KEY_STATE.ArrowUp = false;
+                        break;
+                    case ' ':
+                        KEY_STATE.Space = false;
+                        break;
+                }
+                
+                // Reset jump held time saat key up
+                if (e.key === 'ArrowUp' || e.key === ' ') {
+                     jumpKeyHeldTime = 0;
+                     if(game && game.player) game.player.isJumping = false;
+                }
+            });
+        }
+        
+        // --- Kontrol Sentuh (Mobile) ---
+        function handleTouchEvents() {
+            const controls = [
+                { id: 'moveLeftBtn', key: 'ArrowLeft' },
+                { id: 'moveRightBtn', key: 'ArrowRight' },
+                { id: 'jumpBtn', key: 'Space' }
+            ];
+
+            controls.forEach(control => {
+                const btn = document.getElementById(control.id);
+                if (!btn) return;
+
+                const startHandler = (e) => {
+                    e.preventDefault();
+                    KEY_STATE[control.key] = true;
+                    if (control.key === 'Space') {
+                        // Gunakan 'Space' sebagai pemicu ArrowUp/Space di game logic
+                        KEY_STATE.ArrowUp = true; 
+                    }
+                };
+
+                const endHandler = (e) => {
+                    e.preventDefault();
+                    KEY_STATE[control.key] = false;
+                    if (control.key === 'Space') {
+                        KEY_STATE.ArrowUp = false;
+                        jumpKeyHeldTime = 0; 
+                        if(game && game.player) game.player.isJumping = false;
+                    }
+                };
+                
+                // Event sentuh
+                btn.addEventListener('touchstart', startHandler);
+                btn.addEventListener('touchend', endHandler);
+                
+                // Event mouse untuk desktop/laptop
+                btn.addEventListener('mousedown', startHandler);
+                btn.addEventListener('mouseup', endHandler);
+                btn.addEventListener('mouseleave', (e) => {
+                    if (KEY_STATE[control.key]) {
+                        KEY_STATE[control.key] = false;
+                    }
+                });
+            });
+        }
+
+        // --- INISIALISASI ---
+        window.onload = function () {
+            handleMenuEvents();
+            handleKeyEvents();
+            handleTouchEvents();
+        }
+
+    </script>
+</body>
+</html>
